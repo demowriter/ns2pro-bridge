@@ -52,9 +52,17 @@ static class PackageChecks
             var fefwApp=Path.Combine(test,"fefw.exe");
             File.Copy(Environment.ProcessPath!,fefwApp);
             var fefwPlan=Recompiled.Read(fefwApp);
-            check(fefwPlan.Name=="火焰纹章：万紫千红"&&fefwPlan.RecommendedMode==PadMode.Pro1&&fefwPlan.Ready,"fefw profile");
+            check(fefwPlan.Name=="火焰纹章：万紫千红"&&fefwPlan.RecommendedMode==PadMode.Pro1&&!fefwPlan.BuiltinSwitch2&&fefwPlan.Ready,"fefw legacy profile");
             var fefwStart=Recompiled.StartInfo(fefwPlan,PadMode.Pro1);
             check(fefwStart.Environment["SDL_JOYSTICK_HIDAPI"]=="1"&&fefwStart.Environment["SDL_JOYSTICK_HIDAPI_SWITCH"]=="1","fefw pro1 env");
+            string fefwRt=Path.Combine(test,"fefw_rt.dll");
+            File.WriteAllText(fefwRt,"SDL_JOYSTICK_HIDAPI_SWITCH2\0old-runtime-without-libusb");
+            var fefwOldRt=Recompiled.Read(fefwApp);
+            check(fefwOldRt.RecommendedMode==PadMode.Pro1&&!fefwOldRt.BuiltinSwitch2,"fefw old rt fallback pro1");
+            File.WriteAllText(fefwRt,"SDL_JOYSTICK_HIDAPI_SWITCH2\0libusb_open\0renhdrum_pro2_create");
+            var fefwNewRt=Recompiled.Read(fefwApp);
+            check(fefwNewRt.RecommendedMode==PadMode.Native&&fefwNewRt.BuiltinSwitch2&&fefwNewRt.Action=="原生启动","fefw native switch2 rt");
+            File.Delete(fefwRt);
             var stub=Path.Combine(test,"bin");
             Directory.CreateDirectory(stub);
             string? gameExe=Environment.GetEnvironmentVariable("NS2PRO_GAME");

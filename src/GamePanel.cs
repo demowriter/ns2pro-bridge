@@ -173,7 +173,7 @@ public partial class MainWindow
             await LoadGames();
             var row=GameRows.Items.OfType<GameProfile>().FirstOrDefault(x=>string.Equals(x.Exe,p.Exe,StringComparison.OrdinalIgnoreCase));
             if(row!=null){GameRows.UpdateLayout();(GameRows.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement)?.BringIntoView();}
-            return p.Name+" 已加入列表。"+(p.RecommendedMode==PadMode.Pro1?"已识别内置 SDL3（推荐 NS Pro 一代），点击主按钮可自动切换模式并启动，支持完整体感与震动。":p.Runtime==null?"未发现外置 SDL3，仅传递启动参数，不替换游戏文件。":p.Ready?"可点击原生启动。":"一键适配会备份 SDL3.dll 并补齐所需运行库。");
+            return p.Name+" 已加入列表。"+(p.BuiltinSwitch2?"已检测到内置 Switch 2 libusb 驱动，可直接点击原生启动，支持体感与 HD Rumble 2。":p.RecommendedMode==PadMode.Pro1?"已识别内置 SDL3（推荐 NS Pro 一代），点击主按钮可自动切换模式并启动，支持完整体感与震动。":p.Runtime==null?"未发现外置 SDL3，仅传递启动参数，不替换游戏文件。":p.Ready?"可点击原生启动。":"一键适配会备份 SDL3.dll 并补齐所需运行库。");
         });
     }
     async Task<string> LaunchProfile(GameProfile profile,PadMode? targetMode)
