@@ -49,6 +49,12 @@ static class PackageChecks
             check(plan.Runtime==null&&plan.Ready,"static SDL");
             var start=Recompiled.StartInfo(plan,PadMode.Native);
             check(start.Environment["SDL_GAMECONTROLLERCONFIG"]!.Contains("paddle1"),"mapping");
+            var fefwApp=Path.Combine(test,"fefw.exe");
+            File.Copy(Environment.ProcessPath!,fefwApp);
+            var fefwPlan=Recompiled.Read(fefwApp);
+            check(fefwPlan.Name=="火焰纹章：万紫千红"&&fefwPlan.RecommendedMode==PadMode.Pro1&&fefwPlan.Ready,"fefw profile");
+            var fefwStart=Recompiled.StartInfo(fefwPlan,PadMode.Pro1);
+            check(fefwStart.Environment["SDL_JOYSTICK_HIDAPI"]=="1"&&fefwStart.Environment["SDL_JOYSTICK_HIDAPI_SWITCH"]=="1","fefw pro1 env");
             var stub=Path.Combine(test,"bin");
             Directory.CreateDirectory(stub);
             string? gameExe=Environment.GetEnvironmentVariable("NS2PRO_GAME");

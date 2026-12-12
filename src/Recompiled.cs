@@ -2,12 +2,18 @@ using System.Text;
 
 namespace NS2Pro;
 
-sealed record GameProfile(string Exe,string Name,string? Runtime,string Status,bool Ready,bool RestoreAvailable)
+sealed record GameProfile(string Exe,string Name,string? Runtime,string Status,bool Ready,bool RestoreAvailable,PadMode RecommendedMode=PadMode.Native)
 {
     public string Root=>Path.GetDirectoryName(Exe)!;
-    public string Caption=>Runtime==null?"内置或其他输入库 · 仅启动参数":(Runtime==Root?"SDL3":"bin / SDL3")+" · "+Status;
-    public string Action=>Runtime==null?"尝试原生":Ready?"原生启动":"一键适配";
-    public string Help=>Runtime==null?"以原生 NS2 Pro 启动，游戏自身的输入库决定能否识别。":Ready?"切换为原生 NS2 Pro 后用手柄参数启动游戏。":"校验资源后备份原版 SDL3 并安装适配，不会启动游戏。";
+    public string Caption=>Runtime==null
+        ?(RecommendedMode==PadMode.Pro1?"内置 SDL3 · 推荐 NS Pro 一代（完整体感与震动）":"内置或其他输入库 · 仅启动参数")
+        :(Runtime==Root?"SDL3":"bin / SDL3")+" · "+Status;
+    public string Action=>!Ready?"一键适配":RecommendedMode==PadMode.Pro1?"NS Pro 一代启动":Runtime==null?"尝试原生":"原生启动";
+    public string Help=>!Ready
+        ?"校验资源后备份原版 SDL3 并安装适配，不会启动游戏。"
+        :RecommendedMode==PadMode.Pro1
+            ?"该游戏内置 SDL3 不含 Switch 2 libusb 驱动，自动切换为 NS Pro 一代（057E:2009）启动，可原生支持任天堂布局、六轴体感与震动。"
+            :Runtime==null?"以原生 NS2 Pro 启动，游戏自身的输入库决定能否识别。":"切换为原生 NS2 Pro 后用手柄参数启动游戏。";
     public string ModeAction=>Ready?"按当前模式启动":"仅用启动参数";
     public bool CanRestore=>RestoreAvailable;
 }
@@ -29,10 +35,13 @@ static class Recompiled
         var game=new GameFiles(root);
         var bin=game.FilePath("bin");
         string? dir=File.Exists(game.FilePath(Sdl))?root:File.Exists(Path.Combine(bin,Sdl))?bin:null;
+        string fileName=Path.GetFileName(exe);
         string name=Path.GetFileName(root);
         if(Eq.Equals(name,"runtime")||Eq.Equals(name,"bin"))name=Directory.GetParent(root)?.Name??name;
-        if(Eq.Equals(Path.GetFileName(exe),"xc2.exe"))name="异度神剑 2";
-        if(dir==null)return new(exe,name,null,"仅启动参数",true,false);
+        if(Eq.Equals(fileName,"xc2.exe"))name="异度神剑 2";
+        bool isFefw=Eq.Equals(fileName,"fefw.exe")||File.Exists(Path.Combine(root,"fefw_rt.dll"));
+        if(isFefw)name="火焰纹章：万紫千红";
+        if(dir==null)return new(exe,name,null,isFefw?"推荐 NS Pro 一代":"仅启动参数",true,false,isFefw?PadMode.Pro1:PadMode.Native);
         var r=new GameFiles(dir);
         string file=r.FilePath(Sdl);
         if(!GameFiles.IsX64(file))throw new IOException("游戏运行库与助手的 x64 适配包不匹配。");
@@ -115,6 +124,12 @@ static class Recompiled
     public static ProcessStartInfo StartInfo(GameProfile g,PadMode mode)
     {
         var start=new ProcessStartInfo(g.Exe){UseShellExecute=false,WorkingDirectory=g.Root};
+        if(mode==PadMode.Pro1)
+        {
+            start.Environment["SDL_JOYSTICK_HIDAPI"]="1";
+            start.Environment["SDL_JOYSTICK_HIDAPI_SWITCH"]="1";
+            return start;
+        }
         if(mode!=PadMode.Native)return start;
         foreach(var key in new[]{"SDL_JOYSTICK_HIDAPI","SDL_JOYSTICK_HIDAPI_SWITCH2","SDL_HINT_JOYSTICK_HIDAPI_SWITCH2"})
             start.Environment[key]="1";

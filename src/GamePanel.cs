@@ -173,13 +173,13 @@ public partial class MainWindow
             await LoadGames();
             var row=GameRows.Items.OfType<GameProfile>().FirstOrDefault(x=>string.Equals(x.Exe,p.Exe,StringComparison.OrdinalIgnoreCase));
             if(row!=null){GameRows.UpdateLayout();(GameRows.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement)?.BringIntoView();}
-            return p.Name+" 已加入列表。"+(p.Runtime==null?"未发现外置 SDL3，仅传递启动参数，不替换游戏文件。":p.Ready?"可点击原生启动。":"一键适配会备份 SDL3.dll 并补齐所需运行库。");
+            return p.Name+" 已加入列表。"+(p.RecommendedMode==PadMode.Pro1?"已识别内置 SDL3（推荐 NS Pro 一代），点击主按钮可自动切换模式并启动，支持完整体感与震动。":p.Runtime==null?"未发现外置 SDL3，仅传递启动参数，不替换游戏文件。":p.Ready?"可点击原生启动。":"一键适配会备份 SDL3.dll 并补齐所需运行库。");
         });
     }
-    async Task<string> LaunchProfile(GameProfile profile,bool native)
+    async Task<string> LaunchProfile(GameProfile profile,PadMode? targetMode)
     {
         if(engine.State.Phase!=Phase.Playing)throw new IOException("请先连接手柄，等助手显示已连接后再启动游戏。");
-        var mode=native?PadMode.Native:engine.Settings.Mode;
+        var mode=targetMode??engine.Settings.Mode;
         if(mode!=engine.Settings.Mode)SelectMode(mode);
         long until=Environment.TickCount64+15000;
         while(engine.State.Phase!=Phase.Playing||engine.State.Hint!=mode.Hint())
@@ -201,12 +201,12 @@ public partial class MainWindow
     async void LaunchCurrent(object sender,RoutedEventArgs e)
     {
         if(sender is FrameworkElement{DataContext:GameProfile p})
-            await Work("正在准备手柄…",()=>LaunchProfile(p,false));
+            await Work("正在准备手柄…",()=>LaunchProfile(p,null));
     }
     async void GameAction(object sender,RoutedEventArgs e)
     {
         if(sender is not FrameworkElement{DataContext:GameProfile p})return;
-        if(p.Ready)await Work("正在准备原生 NS2 Pro…",()=>LaunchProfile(p,true));
+        if(p.Ready)await Work("正在准备 "+p.RecommendedMode.Label()+"…",()=>LaunchProfile(p,p.RecommendedMode));
         else await Work("正在备份原版 SDL3 并添加支持…",async ()=>{
             await Task.Run(()=>Recompiled.Prepare(p.Exe));
             await LoadGames();
