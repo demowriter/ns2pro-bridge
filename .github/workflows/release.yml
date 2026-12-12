@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '测试打包版本号（手动触发仅上传 Workflow Artifact，不发布 Release）'
+        required: false
+        default: 'v1.0.0-preview'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build & Package (Windows x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/native/go.mod
+          cache-dependency-path: src/native/go.sum
+
+      - name: Resolve version metadata
+        id: meta
+        run: |
+          $isTag = $env:GITHUB_REF_TYPE -eq 'tag'
+          $tag = if ($isTag) { $env:GITHUB_REF_NAME } else { "${{ inputs.tag }}" }
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = 'v1.0.0-dev' }
+          $ver = $tag -replace '^v', ''
+          $asmVer = ($ver -split '[-+]')[0]
+          if ($asmVer -notmatch '^\d+\.\d+(\.\d+)?(\.\d+)?$') { $asmVer = '1.0.0' }
+          "is_tag=$isTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "asm_version=$asmVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Tag: $tag | Version: $ver | AssemblyVersion: $asmVer | PublishRelease: $isTag"
+
+      - name: Run C# checks
+        run: |
+          dotnet run --project checks -c Release -p:NuGetAudit=false
+          if ($LASTEXITCODE -ne 0) { throw "Checks failed" }
+
+      - name: Test & build virtual USB runtime (Go)
+        working-directory: src/native
+        run: |
+          New-Item -ItemType Directory -Force -Path ../../runtime | Out-Null
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw "Go tests failed" }
+          go build -trimpath -ldflags "-s -w" -o ../../runtime/NS2Pro.USB.exe .
+          if ($LASTEXITCODE -ne 0) { throw "Go build failed" }
+
+      - name: Publish NS2Pro (Framework-Dependent & Standalone)
+        run: |
+          $ver = "${{ steps.meta.outputs.asm_version }}"
+          $infoVer = "${{ steps.meta.outputs.version }}"
+
+          dotnet publish src -c Release -o build/framework -p:NuGetAudit=false `
+            -p:SelfContained=false -p:PublishSingleFile=true `
+            -p:Version=$ver -p:InformationalVersion=$infoVer
+          if ($LASTEXITCODE -ne 0) { throw "Framework-dependent publish failed" }
+
+          dotnet publish src -c Release -o build/standalone -p:NuGetAudit=false `
+            -p:SelfContained=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=$ver -p:InformationalVersion=$infoVer
+          if ($LASTEXITCODE -ne 0) { throw "Standalone publish failed" }
+
+      - name: Package release archives & checksums
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $dist = "build/dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+          function New-ReleaseZip([string]$exeSource, [string]$zipName) {
+            $stage = Join-Path "build/stage" ([IO.Path]::GetFileNameWithoutExtension($zipName))
+            if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path "$stage/runtime" | Out-Null
+
+            Copy-Item $exeSource "$stage/NS2Pro.exe" -Force
+            Copy-Item "runtime/NS2Pro.USB.exe" "$stage/runtime/NS2Pro.USB.exe" -Force
+            Copy-Item "Adapters" "$stage/Adapters" -Recurse -Force
+            Copy-Item "licenses" "$stage/licenses" -Recurse -Force
+            Copy-Item "README.md" "$stage/README.md" -Force
+
+            $zipPath = Join-Path $dist $zipName
+            if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+            Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -CompressionLevel Optimal
+          }
+
+          New-ReleaseZip "build/framework/NS2Pro.exe" "NS2Pro-Bridge-$tag-win-x64.zip"
+          New-ReleaseZip "build/standalone/NS2Pro.exe" "NS2Pro-Bridge-$tag-win-x64-standalone.zip"
+
+          $hashes = Get-ChildItem $dist -Filter *.zip | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [IO.File]::WriteAllLines((Join-Path (Resolve-Path $dist) "SHA256SUMS.txt"), $hashes, $utf8NoBom)
+
+          Write-Host "Packaged artifacts:"
+          Get-ChildItem $dist | Format-Table Name, Length -AutoSize
+          Get-Content "$dist/SHA256SUMS.txt"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NS2Pro-Bridge-${{ steps.meta.outputs.tag }}
+          path: build/dist/*
+          retention-days: 14
+
+      - name: Create or update GitHub Release
+        if: steps.meta.outputs.is_tag == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $prerelease = $tag -match '-(alpha|beta|rc|preview)'
+          $files = Get-ChildItem "build/dist" -File | Select-Object -ExpandProperty FullName
+
+          $notesLines = @(
+            "## NS2 Pro Bridge $tag",
+            "",
+            "### 下载说明",
+            "- ``NS2Pro-Bridge-$tag-win-x64.zip``：轻量便携版（需已安装 [.NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)）。",
+            "- ``NS2Pro-Bridge-$tag-win-x64-standalone.zip``：独立自包含版（内置运行时，解压双击 ``NS2Pro.exe`` 即用）。",
+            "- ``SHA256SUMS.txt``：所有压缩包的 SHA-256 校验值。",
+            "",
+            "> 首次使用前请先安装 **[usbip-win2 0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/download/v0.9.8.1/USBip-0.9.8.1-x64.exe)** 虚拟 USB 驱动。"
+          )
+          $notes = ($notesLines -join "`n") + "`n"
+
+          $notesPath = "build/release-notes.md"
+          [IO.File]::WriteAllText((Join-Path (Get-Location) $notesPath), $notes, (New-Object System.Text.UTF8Encoding($false)))
+
+          $exists = $true
+          try { gh release view $tag *> $null } catch { $exists = $false }
+          if ($LASTEXITCODE -ne 0) { $exists = $false }
+
+          if ($exists) {
+            gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+          } else {
+            $argsList = @('release', 'create', $tag) + $files + @('--title', "NS2 Pro Bridge $tag", '--notes-file', $notesPath, '--generate-notes')
+            if ($prerelease) { $argsList += '--prerelease' }
+            & gh @argsList
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          }
