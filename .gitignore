@@ -1,0 +1,15 @@
+# 编译产物与历史备份
+[Bb]in/
+[Oo]bj/
+build/
+runtime/
+*.exe
+*.pdb
+*.user
+.vs/
+
+# 本机运行数据：蓝牙地址、体感校准、连接日志
+data/
+
+# USB/IP 安装包。下载地址和 SHA256 见 licenses/来源.txt
+driver/*.exe

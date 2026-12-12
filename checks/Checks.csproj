@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Engine.cs;../src/LowLatency.cs;../src/Feedback.cs;../src/GameFeed.cs;../src/GameAdapters.cs;../src/GameFiles.cs;../src/Recompiled.cs;../src/Global.cs;../src/Protocol.cs;../src/NativePad.cs;../src/UsbCheck.cs;../src/VirtualWake.cs;../src/Wired.cs;../src/Bluetooth.cs;../src/Win11CustomConnectionParameters.cs"/>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Adapters/Silksong/Plugin/NS2ProSilksong.sha256" LogicalName="NS2ProSilksong.sha256" />
+    <EmbeddedResource Include="../Adapters/Silksong/Mods/SilksongAssist/dist/SilksongAssist.sha256" LogicalName="SilksongAssist.sha256" />
+    <None Include="../Adapters/**/*.dll;../Adapters/**/*.zip;../Adapters/**/gamecontrollerdb.txt" Link="Adapters/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

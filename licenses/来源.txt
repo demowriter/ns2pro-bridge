@@ -1,0 +1,46 @@
+本目录软件包含源码，主要组件及参考资料如下。原有许可证适用于对应文件。此版本未包含一代 Switch 主机转发、ESP 固件或 BTstack。
+
+原生 USB 组件
+https://github.com/Alia5/VIIPER
+https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge/tree/0e655cefa2428d1cd09b6190d081011b9795393b/source/final-three-in-one/tools/viiper/haptic-src
+保留 VIIPER 的 GPL-3.0 许可，见 VIIPER-GPL-3.0.txt。对应源码在 src/native。
+2026-12-12 修改了设备描述符中的 WinUSB 接口 GUID 和名称、启用初始手柄报告、增加短校准请求处理和电压更新，保留单设备输出。1.2 版加入同一提交的 nspro 和 xbox360 包，新增输入位置映射和输出切换逻辑。2026-12-12 调整 modes.go 和 device/ns2pro/device.go，新增 source.go。NS2 Pro 以实际收到的输入为时钟，在输入中断时单独执行角速度清零和按键释放。
+以独立 main.go 协调标准输入输出与本地 USB/IP 端口，不启动通用远程控制 API。构建脚本在上级目录。
+
+Feedback.cs 内的 Switch1MotorPair 基于 PRO2 手柄助手的 Switch1RumbleStream.cs 修改，适配本程序的数据布局、保持时间和强度限制。
+https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge/blob/0e655cefa2428d1cd09b6190d081011b9795393b/source/final-three-in-one/windows/v60_viiper_app/Switch1RumbleStream.cs
+见 PRO2-Apache-2.0.txt 和 PRO2-NOTICE.md。
+
+Win11CustomConnectionParameters.cs 取自 PRO2 手柄助手
+https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge/blob/0e655cefa2428d1cd09b6190d081011b9795393b/source/final-three-in-one/windows/v60_viiper_app/Win11CustomConnectionParameters.cs
+原文件保留，见 PRO2-Apache-2.0.txt 和 PRO2-NOTICE.md。原项目声明中涉及的其他设备、附带工具和固件并未全部包含在本软件中。该自定义参数对象是非官方 WinRT 构造方式。请求限于本设备会话，系统拒绝时使用标准吞吐量优先参数。
+
+协议、映射和 GATT 初始化参考
+https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md
+https://github.com/TommyWabg/Switch2Connect/tree/39df8dbaad6bdb97dd1266384a79209a0543b798
+https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge
+https://github.com/tonytgrt/joycon2cpp
+https://github.com/SquareDonut1/SPro2Win
+
+USBip 安装器
+https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1
+USBip-0.9.8.1-x64.exe
+SHA256 38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a
+见 USBIP-LICENSE.txt。安装前已核对 Authenticode 签名和上游发布摘要。
+
+.NET、WPF、Go 和 Go x/exp 的许可保存在本目录。丝之歌插件使用游戏内的 InControl 及 BepInEx 5 API。没有打包游戏程序集。
+
+Adapters\Silksong\Dependencies
+BepInEx 官方 Windows x64 5.4.23.6 发布压缩包。见 BepInEx-LICENSE.txt。归档内容中的其他组件有各自的原许可。
+https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6
+SHA256 6C57A714A892EFB4E9E1FEF63D608A3391F30EC984031C465404E4EE381A0755
+Adapters\Silksong\Mods\SilksongAssist 是本机 D:\AiCode\Study\SilksongAssist 项目 1.0.0 的源码和对应编译产物。未带入备份、游戏文件、配置或存档。
+
+Adapters\Recompiled\SDL3
+来自本机《异度神剑 2》xc2-pro2-替换包.zip，已经对照游戏目录和压缩文件中的哈希值。按原包说明，SDL3 是 PadForge 随带的支持 Switch 2 的版本。脚本功能由助手在启动时处理。
+SDL3.dll    832CF4CDD7D4339B8EA82088998C6C4355305D0058E9CDF01AD3AC870334D0C7
+libusb-1.0.dll    5072054CB3002AE071F382AD5C2C2B0092D9451C537D0C13444C2B6F968F7251
+gamecontrollerdb.txt    D9C8DE40EB8FF6A561F0860E43867BCC57C216181B128112E7AAA552F6156048
+见 SDL3-LICENSE.txt 和 libusb-COPYING.txt。上游项目
+https://github.com/libsdl-org/SDL
+https://github.com/libusb/libusb/tree/v1.0.29

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>NS2Pro.ico</ApplicationIcon>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <AssemblyName>NS2Pro</AssemblyName>
+    <RootNamespace>NS2Pro</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <Product>NS2 Pro 手柄助手</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="NS2Pro.ico"/>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Adapters/Silksong/Plugin/NS2ProSilksong.sha256" LogicalName="NS2ProSilksong.sha256" />
+    <EmbeddedResource Include="../Adapters/Silksong/Mods/SilksongAssist/dist/SilksongAssist.sha256" LogicalName="SilksongAssist.sha256" />
+  </ItemGroup>
+</Project>
