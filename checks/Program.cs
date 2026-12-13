@@ -40,6 +40,25 @@ Verify(Protocol.Setup().All(x=>x.Length==8+x[5]&&x[0]!=0x15),"setup is bondless"
 Verify(Protocol.Matches(Protocol.Calibration(0x130a8),Bytes("0201000400F8000009000000A8300100D5E7867B166036A664")),"calibration reply");
 Verify(!Protocol.Matches(Protocol.Calibration(0x130e8),Bytes("0201000400F8000009000000A8300100D5E7867B166036A664")),"reject wrong reply");
 Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"Left":3,"Gain":71}""") is {Left:Map.A,Gain:71,Mode:PadMode.Native},"old config");
+Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"Dead":12}""")?.Normalize() is {LeftDead:12,RightDead:12},"legacy deadzone migration");
+Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"DeadLeft":2,"DeadRight":18}""")?.Normalize() is {LeftDead:2,RightDead:18},"split deadzone config");
+Verify(Protocol.EstimateBattery(3350,0)==(0,ChargeMode.Discharging),"battery empty");
+Verify(Protocol.EstimateBattery(3870,0)==(50,ChargeMode.Discharging),"battery nominal 3.87V");
+Verify(Protocol.EstimateBattery(4150,0)==(80,ChargeMode.Discharging),"battery 4.15V not 100%");
+Verify(Protocol.EstimateBattery(4380,0)==(100,ChargeMode.Discharging),"battery full resting");
+Verify(Protocol.EstimateBattery(4380,0x34) is {Mode:ChargeMode.Charging,Percent:<=99},"battery charging capped below 100%");
+Verify(Protocol.EstimateBattery(4350,0x20)==(100,ChargeMode.Full),"battery charge-complete flag");
+{
+    var splitRaw=(byte[])raw.Clone();
+    // Deflect both sticks by +200 raw counts (~13%) on X
+    int lx=(int)l.Center.X+200, ly=(int)l.Center.Y;
+    int rx=(int)r.Center.X+200, ry=(int)r.Center.Y;
+    splitRaw[11]=(byte)(lx&0xFF); splitRaw[12]=(byte)(((lx>>8)&0xF)|((ly&0xF)<<4)); splitRaw[13]=(byte)(ly>>4);
+    splitRaw[14]=(byte)(rx&0xFF); splitRaw[15]=(byte)(((rx>>8)&0xF)|((ry&0xF)<<4)); splitRaw[16]=(byte)(ry>>4);
+    var splitOpt=new Options(DeadLeft:2,DeadRight:20).Normalize();
+    var splitFrame=Protocol.Decode(splitRaw.AsSpan(1),l,r,splitOpt,0)!;
+    Verify(splitFrame.Left.Length()>0.05f && splitFrame.Right==default,"independent left/right deadzone decode");
+}
 Verify((o with{Mode=(PadMode)57}).Normalize().Mode==PadMode.Native,"invalid mode");
 foreach(var mode in new[]{PadMode.Xbox,PadMode.Pro1})
 {

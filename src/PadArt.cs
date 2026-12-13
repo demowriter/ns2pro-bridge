@@ -30,7 +30,8 @@ sealed class PadArt : FrameworkElement
 
     public Frame Current=Frame.Neutral;
     public bool Connected;
-    public int Deadzone=5;
+    public int LeftDeadzone=5;
+    public int RightDeadzone=5;
     public bool LightTheme;
     public event Action<bool>? BackKeyClicked;
 
@@ -44,11 +45,12 @@ sealed class PadArt : FrameworkElement
         if(Current.Raw==f.Raw && (Current.Left-f.Left).Length()<.018 && (Current.Right-f.Right).Length()<.018 && on==Connected)return;
         Current=f;Connected=on;InvalidateVisual();
     }
-    public void SetDeadzone(int percent)
+    public void SetDeadzone(int leftPercent,int rightPercent)
     {
-        percent=Math.Clamp(percent,0,30);
-        if(Deadzone==percent)return;
-        Deadzone=percent;InvalidateVisual();
+        leftPercent=Math.Clamp(leftPercent,0,30);
+        rightPercent=Math.Clamp(rightPercent,0,30);
+        if(LeftDeadzone==leftPercent && RightDeadzone==rightPercent)return;
+        LeftDeadzone=leftPercent;RightDeadzone=rightPercent;InvalidateVisual();
     }
     public void SetTheme(bool light)
     {
@@ -141,10 +143,10 @@ sealed class PadArt : FrameworkElement
             circle(x,y,r,lit?Paint(accentBlue):Fade("424550","22242B"),lit?white:shine);
             text(label,x,y-.5,12,lit?(LightTheme?white:off):white);
         }
-        void stick(Key k,double x,double y,Vector2 v,string accent)
+        void stick(Key k,double x,double y,Vector2 v,string accent,int deadzone)
         {
             bool lit=Down(k);
-            bool active=v.Length()>Deadzone/100.0;
+            bool active=v.Length()>0.001f;
             circle(x,y,33.2,Fade("111217","3E404A"),"1C1D24",2);
             circle(x,y,29.8,Paint("0C0D12"),active||lit?accent:"3F424E",active||lit?1.8:1.3);
             double cx=x+v.X*9.5, cy=y-v.Y*9.5;
@@ -153,9 +155,9 @@ sealed class PadArt : FrameworkElement
             circle(cx,cy,24.0,lit?Paint(accent):Fade("4C4F59","23252C"),lit?white:"686B78",1.1);
             circle(cx,cy,20.5,lit?Paint(accent):Fade("202229","343740"),lit?white:"181920",1.3);
             circle(cx,cy,17.8,Paint("00000000"),"494D5A",.65);
-            if(Deadzone>0)
+            if(deadzone>0)
             {
-                double dr=Math.Clamp(3.5+17.5*(Deadzone/30.0),4.5,21.0);
+                double dr=Math.Clamp(3.5+17.5*(deadzone/30.0),4.5,21.0);
                 var ac=ColorOf(accent);
                 var dBrush=new SolidColorBrush(Color.FromArgb(24,ac.R,ac.G,ac.B));
                 var dPen=new Pen(new SolidColorBrush(Color.FromArgb(165,ac.R,ac.G,ac.B)),1.15){DashStyle=deadDash};
@@ -190,8 +192,8 @@ sealed class PadArt : FrameworkElement
         path("M61,72 Q77,53 112,44 L139,46 L261,46 L288,44 Q323,53 339,72 L310,166 Q307,179 284,174 L116,174 Q93,179 90,166 Z",Fade("3D404A","262830"),"1E2028");
         text("L",88,39,10,Down(Key.L)?(LightTheme?white:off):white);
         text("R",312,39,10,Down(Key.R)?(LightTheme?white:off):white);
-        stick(Key.LS,95,91,Current.Left,accentBlue);
-        stick(Key.RS,247,136,Current.Right,accentRed);
+        stick(Key.LS,95,91,Current.Left,accentBlue,LeftDeadzone);
+        stick(Key.RS,247,136,Current.Right,accentRed,RightDeadzone);
         faceKey(Key.X,"X",305,64);faceKey(Key.A,"A",332,91);
         faceKey(Key.B,"B",305,118);faceKey(Key.Y,"Y",278,91);
         dc.PushTransform(new TranslateTransform(151,136));

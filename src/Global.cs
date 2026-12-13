@@ -9,6 +9,7 @@ global using System.Threading;
 global using System.Threading.Tasks;
 global using static System.Buffers.Binary.BinaryPrimitives;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NS2Pro;
 
@@ -28,14 +29,20 @@ static class Modes
 enum Map { Native, Off, B, A, Y, X, L, R, ZL, ZR, LS, RS, Plus, Minus, Up, Down, Left, Right, Home }
 
 record Options(int Dead = 5, int Gain = 100, Map Left = Map.Native, Map Right = Map.Native, float BiasX = 0, float BiasY = 0, float BiasZ = 0, PadMode Mode = PadMode.Native,
-    string? SilksongFolder = null, bool IncludeAssist = true, string[]? ExtraGames = null, bool LightTheme = false)
+    string? SilksongFolder = null, bool IncludeAssist = true, string[]? ExtraGames = null, bool LightTheme = false, int? DeadLeft = null, int? DeadRight = null)
 {
-    public Options Normalize() => this with {
-        Mode = Enum.IsDefined(Mode) ? Mode : PadMode.Native,
-        Left = Enum.IsDefined(Left) ? Left : Map.Native, Right = Enum.IsDefined(Right) ? Right : Map.Native,
-        Dead = Math.Clamp(Dead, 0, 30), Gain = Math.Clamp(Gain, 0, 100),
-        BiasX = Math.Clamp(BiasX, -10, 10), BiasY = Math.Clamp(BiasY, -10, 10), BiasZ = Math.Clamp(BiasZ, -10, 10)
-    };
+    [JsonIgnore] public int LeftDead => Math.Clamp(DeadLeft ?? Dead, 0, 30);
+    [JsonIgnore] public int RightDead => Math.Clamp(DeadRight ?? Dead, 0, 30);
+    public Options Normalize()
+    {
+        int dl = LeftDead, dr = RightDead;
+        return this with {
+            Mode = Enum.IsDefined(Mode) ? Mode : PadMode.Native,
+            Left = Enum.IsDefined(Left) ? Left : Map.Native, Right = Enum.IsDefined(Right) ? Right : Map.Native,
+            Dead = dl, DeadLeft = dl, DeadRight = dr, Gain = Math.Clamp(Gain, 0, 100),
+            BiasX = Math.Clamp(BiasX, -10, 10), BiasY = Math.Clamp(BiasY, -10, 10), BiasZ = Math.Clamp(BiasZ, -10, 10)
+        };
+    }
 }
 static class Local
 {

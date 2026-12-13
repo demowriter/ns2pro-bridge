@@ -430,7 +430,7 @@
         <Style x:Key="CardSep" TargetType="Border">
             <Setter Property="Height" Value="1"/>
             <Setter Property="Background" Value="{DynamicResource LineSoft}"/>
-            <Setter Property="Margin" Value="0,11,0,11"/>
+            <Setter Property="Margin" Value="0,10,0,10"/>
         </Style>
     </Window.Resources>
 
@@ -608,7 +608,7 @@
                                     <TextBlock Text="背键映射" Style="{StaticResource Heading}"/>
                                     <Button Style="{StaticResource GhostBtn}" HorizontalAlignment="Right" Height="25" Padding="8,0" Margin="0,0,-4,0" FontSize="12" Content="恢复默认" Click="ResetBack"/>
                                 </Grid>
-                                <Grid Margin="0,11,0,0">
+                                <Grid Margin="0,9,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition/>
                                         <ColumnDefinition Width="12"/>
@@ -652,7 +652,7 @@
                                     </StackPanel>
                                     <Button x:Name="Cal" HorizontalAlignment="Right" Height="27" Padding="11,0" Click="CalClick" Content="静置校准" IsEnabled="False" ToolTip="平放手柄后点击，保持静止约 2 秒"/>
                                 </Grid>
-                                <Grid Height="130" Margin="0,9,0,0">
+                                <Grid Height="120" Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="10"/>
@@ -707,10 +707,36 @@
                                 <!-- Stick Deadzone -->
                                 <Grid>
                                     <TextBlock Text="摇杆死区" Style="{StaticResource Heading}"/>
-                                    <TextBlock x:Name="DeadText" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="13.5" Foreground="{DynamicResource TextMain}" Typography.NumeralAlignment="Tabular" Text="5%"/>
+                                    <Button Style="{StaticResource GhostBtn}" HorizontalAlignment="Right" Height="25" Padding="8,0" Margin="0,0,-4,0" FontSize="12" Content="恢复默认" Click="ResetDead"/>
                                 </Grid>
-                                <Slider x:Name="Dead" Maximum="30" ValueChanged="SettingsChanged" Margin="0,6,0,0"/>
-                                <TextBlock Text="拖动滑块可实时预览左侧死区圈，点击 GL / GR 可快捷映射。" FontSize="11.5" Foreground="{DynamicResource TextDim}" Margin="0,5,0,0"/>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,3">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource GlColor}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                <TextBlock Text="左摇杆" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="DeadLeftText" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="12.5" Foreground="{DynamicResource TextMain}" Typography.NumeralAlignment="Tabular" Text="5%"/>
+                                        </Grid>
+                                        <Slider x:Name="DeadLeft" Maximum="30" ValueChanged="SettingsChanged" ToolTip="独立调整左摇杆死区（0% ~ 30%）"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Grid Margin="0,0,0,3">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource GrColor}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                <TextBlock Text="右摇杆" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="DeadRightText" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="12.5" Foreground="{DynamicResource TextMain}" Typography.NumeralAlignment="Tabular" Text="5%"/>
+                                        </Grid>
+                                        <Slider x:Name="DeadRight" Maximum="30" ValueChanged="SettingsChanged" ToolTip="独立调整右摇杆死区（0% ~ 30%）"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="可分别调节左右死区并实时预览死区圈，点击 GL / GR 快捷映射。" FontSize="11" Foreground="{DynamicResource TextDim}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
                     </Grid>

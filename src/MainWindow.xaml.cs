@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? cancel;
     Task? running;
     bool initialized,closing,exiting,quitRequested,trayTipShown,dirty,saveError,lightTheme;
+    double smoothedMv;
     Status? rendered;
     string? lastNote;
     readonly string? preview;
@@ -44,9 +45,9 @@ public partial class MainWindow : Window
         engine.ModeReverted+=()=>Dispatcher.BeginInvoke(()=>{
             ShowMode(engine.Settings);dirty=true;Save();
         });
-        Gain.Value=o.Gain;Dead.Value=o.Dead;
+        Gain.Value=o.Gain;DeadLeft.Value=o.LeftDead;DeadRight.Value=o.RightDead;
         ShowSettings();
-        Art.SetDeadzone(o.Dead);
+        Art.SetDeadzone(o.LeftDead,o.RightDead);
         Art.BackKeyClicked+=left=>{
             var box=left?LeftKey:RightKey;
             box.Focus();
@@ -510,14 +511,25 @@ public partial class MainWindow : Window
 
         if(on && f.Millivolts is >=2500 and <=4700)
         {
-            int pct=Math.Clamp((int)Math.Round((f.Millivolts-3300)/8.5),0,100);
+            smoothedMv=(preview!=null||smoothedMv<=0||Math.Abs(f.Millivolts-smoothedMv)>300)?f.Millivolts:smoothedMv+(f.Millivolts-smoothedMv)*0.18;
+            int mv=(int)Math.Round(smoothedMv);
+            var (pct,charge)=Protocol.EstimateBattery(mv,f.ChargeState);
             BatteryPct.Text=$"{pct}%";
-            Voltage.Text=$"电池 · {f.Millivolts/1000.0:F2} V";
+            Voltage.Text=charge switch{
+                ChargeMode.Full=>$"已充满 · {mv/1000.0:F2} V",
+                ChargeMode.Charging=>$"充电中 · {mv/1000.0:F2} V",
+                _=>$"电池 · {mv/1000.0:F2} V"
+            };
             BatteryBar.Width=Math.Max(2,13.4*pct/100.0);
-            BatteryBar.Background=pct>50?(lightTheme?BrushOf(22,163,74):BrushOf(52,211,153)):pct>20?(lightTheme?BrushOf(217,119,6):BrushOf(251,191,36)):BrushOf(244,63,94);
+            BatteryBar.Background=charge==ChargeMode.Charging
+                ?(lightTheme?BrushOf(2,132,199):BrushOf(86,216,255))
+                :pct>50?(lightTheme?BrushOf(22,163,74):BrushOf(52,211,153))
+                :pct>20?(lightTheme?BrushOf(217,119,6):BrushOf(251,191,36))
+                :BrushOf(244,63,94);
         }
         else
         {
+            smoothedMv=0;
             BatteryPct.Text="—";
             Voltage.Text="电池电量";
             BatteryBar.Width=0;
@@ -576,7 +588,7 @@ public partial class MainWindow : Window
         if(sender is System.Windows.Controls.RadioButton b && Enum.TryParse<PadMode>(b.Tag?.ToString(),out var mode))
             SelectMode(mode);
     }
-    void ShowSettings(){GainText.Text=$"{Gain.Value:0}%";DeadText.Text=$"{Dead.Value:0}%";}
+    void ShowSettings(){GainText.Text=$"{Gain.Value:0}%";DeadLeftText.Text=$"{DeadLeft.Value:0}%";DeadRightText.Text=$"{DeadRight.Value:0}%";}
     void Update(Options o)
     {
         engine.Settings=o.Normalize();dirty=true;
@@ -591,10 +603,12 @@ public partial class MainWindow : Window
     {
         if(!initialized||showingMode)return;
         ShowSettings();
-        Art.SetDeadzone((int)Dead.Value);
-        Update(engine.Settings with{Left=(Map)LeftKey.SelectedIndex,Right=(Map)RightKey.SelectedIndex,Gain=(int)Gain.Value,Dead=(int)Dead.Value});
+        int dl=(int)DeadLeft.Value, dr=(int)DeadRight.Value;
+        Art.SetDeadzone(dl,dr);
+        Update(engine.Settings with{Left=(Map)LeftKey.SelectedIndex,Right=(Map)RightKey.SelectedIndex,Gain=(int)Gain.Value,Dead=dl,DeadLeft=dl,DeadRight=dr});
     }
     void ResetBack(object sender,RoutedEventArgs e){LeftKey.SelectedIndex=0;RightKey.SelectedIndex=0;}
+    void ResetDead(object sender,RoutedEventArgs e){DeadLeft.Value=5;DeadRight.Value=5;}
     void CalClick(object sender,RoutedEventArgs e){engine.Note="";engine.Calibrating=true;}
     void BuzzClick(object sender,RoutedEventArgs e){engine.Note="";engine.Buzz();}
     async void ToggleClick(object sender,RoutedEventArgs e)
