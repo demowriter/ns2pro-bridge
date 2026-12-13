@@ -98,12 +98,13 @@ sealed class BluetoothLink : IInput
     GattSession? session;
     BluetoothLEPreferredConnectionParametersRequest? preference;
     Y700Switch2V60Viiper.Win11CustomConnectionParameters? fast;
-    GattCharacteristic? input,reply,command,motor;
+    GattCharacteristic? input,proInput,reply,command,motor;
     readonly List<GattDeviceService> services = new();
     readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Action<Frame> receive;
     readonly Func<Options> config;
     Stick left = Stick.Default, right = Stick.Default;
+    int powerInfo = -1;
     record Pending(byte[] Request, TaskCompletionSource<byte[]> Answer);
     volatile Pending? pending;
     volatile bool closing;
@@ -136,6 +137,7 @@ sealed class BluetoothLink : IInput
             foreach(var c in chars.Characteristics)
             {
                 if(c.Uuid==Protocol.Input)input=c;
+                if(c.Uuid==Protocol.ProInput)proInput=c;
                 if(c.Uuid==Protocol.Reply)reply=c;
                 if(c.Uuid==Protocol.Command)command=c;
                 if(c.Uuid==Protocol.Motor)motor=c;
@@ -174,6 +176,19 @@ sealed class BluetoothLink : IInput
         }
         left=await ReadStick(0x1fc042,0x130a8,ct);
         right=await ReadStick(0x1fc062,0x130e8,ct);
+        if(proInput!=null)
+        {
+            try
+            {
+                var p=await Call(proInput.ReadValueAsync(BluetoothCacheMode.Uncached),ct,1);
+                if(p.Status==GattCommunicationStatus.Success && p.Value.Length>=2)
+                {
+                    powerInfo=p.Value.ToArray()[1];
+                    Local.Log($"BLE 官方电源 0x{powerInfo:X2} ({(powerInfo>>2)&0xF}/9)");
+                }
+            }
+            catch{}
+        }
         Local.Log($"摇杆中点 {left.Center} / {right.Center}");
         await SetRate(133,ct);
         stage("正在等待第一帧输入");
@@ -350,7 +365,7 @@ sealed class BluetoothLink : IInput
                 if(length<60)return;
                 inputBytes.CopyTo(0,payload,0,length);
                 var b=payload.AsSpan(0,length);
-                var frame=Protocol.Decode(b,left,right,config(),at);
+                var frame=Protocol.Decode(b,left,right,config(),at,powerInfo);
                 if(frame==null)return;
                 receive(frame);
                 Timings(frame,b,e.Timestamp,entry);

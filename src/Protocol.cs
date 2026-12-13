@@ -10,7 +10,7 @@ enum Key : uint
 }
 enum ChargeMode { Discharging, Charging, Full }
 
-record Frame(Key Raw, Vector2 Left, Vector2 Right, Vector3 Accel, Vector3 Rate, int Millivolts, long At, byte ChargeState = 0)
+record Frame(Key Raw, Vector2 Left, Vector2 Right, Vector3 Accel, Vector3 Rate, int Millivolts, long At, byte ChargeState = 0, int PowerInfo = -1)
 {
     public static readonly Frame Neutral = new(0, default, default, default, default, 0, 0);
     public bool Down(Key k) => (Raw & k) != 0;
@@ -54,6 +54,7 @@ static class Protocol
 {
     public static readonly Guid Service = new("ab7de9be-89fe-49ad-828f-118f09df7fd0");
     public static readonly Guid Input = new("ab7de9be-89fe-49ad-828f-118f09df7fd2");
+    public static readonly Guid ProInput = new("7492866c-ec3e-4619-8258-32755ffcc0f8");
     public static readonly Guid Command = new("649d4ac9-8eb7-4e6c-af44-1ea54fe5f005");
     public static readonly Guid Reply = new("c765a961-d9d8-4d36-a20a-5315b111836a");
     public static readonly Guid Motor = new("cc483f51-9258-427d-a939-630c31f72b05");
@@ -87,51 +88,63 @@ static class Protocol
         data.Length >= 8 && data[0] == query[0] && data[3] == query[3] &&
         (query[0] != 2 || data.Length >= 16 && data.Slice(12,4).SequenceEqual(query.AsSpan(12,4)));
 
-    // Switch 2 Pro uses a 3.87V nominal high-voltage Li-ion cell (BEE-017, 1070mAh, TI BQ25618 charger).
-    // Piecewise OCV-SOC curve (mV -> %) for a 3.87V nominal / ~4.38-4.40V full Li-ion discharge profile.
+    // Hardware-calibrated Report 0x05 voltage curve for Switch 2 Pro (report 0x05 offset 0x1F):
+    // Measured directly against official Report 0x09 PowerInfo on real hardware:
+    // ~3707 mV = level 8/9 (~89%), ~3800 mV + 0x20 = level 9/9 (100% full), ~3487 mV ≈ 48%, ~3200 mV = 0%.
     static readonly (int Mv, int Pct)[] BatteryCurve =
     [
-        (3350, 0), (3560, 5), (3660, 10), (3720, 20), (3765, 30), (3810, 40),
-        (3870, 50), (3955, 60), (4050, 70), (4150, 80), (4260, 90), (4380, 100)
+        (3200, 0), (3300, 10), (3380, 25), (3460, 42), (3540, 60),
+        (3620, 75), (3707, 89), (3760, 95), (3800, 100)
     ];
 
-    public static (int Percent, ChargeMode Mode) EstimateBattery(int mv, byte chargeState)
+    public static (int Percent, ChargeMode Mode) EstimateBattery(int mv, byte chargeState, int powerInfo = -1)
     {
-        var mode = chargeState == 0x20 ? ChargeMode.Full : chargeState != 0 ? ChargeMode.Charging : ChargeMode.Discharging;
-        if (mode == ChargeMode.Full) return (100, mode);
-        // While charging via USB, terminal voltage rises above resting OCV due to charge current * internal resistance.
-        int effectiveMv = mode == ChargeMode.Charging ? mv - 80 : mv;
-        int pct;
-        if (effectiveMv <= BatteryCurve[0].Mv) pct = 0;
-        else if (effectiveMv >= BatteryCurve[^1].Mv) pct = 100;
-        else
+        if (chargeState == 0x20) return (100, ChargeMode.Full);
+        int pctFromMv = mv > 0 ? CurvePercent(mv) : -1;
+        if (powerInfo >= 0)
         {
-            pct = 0;
-            for (int i = 1; i < BatteryCurve.Length; i++)
+            bool ext = (powerInfo & 0x01) != 0;
+            bool chg = (powerInfo & 0x02) != 0;
+            int level = Math.Clamp((powerInfo >> 2) & 0x0F, 0, 9);
+            if (ext && !chg && level >= 9) return (100, ChargeMode.Full);
+            var pMode = chg || (ext && chargeState != 0) ? ChargeMode.Charging : ChargeMode.Discharging;
+            int pct = (int)Math.Round(level * 100.0 / 9.0);
+            if (pMode == ChargeMode.Charging && pctFromMv > pct) pct = pctFromMv;
+            if (pMode == ChargeMode.Charging) pct = Math.Min(pct, 99);
+            return (Math.Clamp(pct, 0, 100), pMode);
+        }
+        var mode = chargeState != 0 ? ChargeMode.Charging : ChargeMode.Discharging;
+        int fallback = Math.Max(0, pctFromMv);
+        if (mode == ChargeMode.Charging) fallback = Math.Min(fallback, 99);
+        return (Math.Clamp(fallback, 0, 100), mode);
+    }
+
+    static int CurvePercent(int mv)
+    {
+        if (mv <= BatteryCurve[0].Mv) return 0;
+        if (mv >= BatteryCurve[^1].Mv) return 100;
+        for (int i = 1; i < BatteryCurve.Length; i++)
+        {
+            if (mv <= BatteryCurve[i].Mv)
             {
-                if (effectiveMv <= BatteryCurve[i].Mv)
-                {
-                    var (v0, p0) = BatteryCurve[i - 1];
-                    var (v1, p1) = BatteryCurve[i];
-                    pct = (int)Math.Round(p0 + (double)(effectiveMv - v0) * (p1 - p0) / (v1 - v0));
-                    break;
-                }
+                var (v0, p0) = BatteryCurve[i - 1];
+                var (v1, p1) = BatteryCurve[i];
+                return (int)Math.Round(p0 + (double)(mv - v0) * (p1 - p0) / (v1 - v0));
             }
         }
-        if (mode == ChargeMode.Charging) pct = Math.Min(pct, 99);
-        return (Math.Clamp(pct, 0, 100), mode);
+        return 100;
     }
 
     static Vector3 Triple(ReadOnlySpan<byte> src) =>
         new(ReadInt16LittleEndian(src), ReadInt16LittleEndian(src[2..]), ReadInt16LittleEndian(src[4..]));
-    public static Frame? Decode(ReadOnlySpan<byte> b, Stick left, Stick right, Options o, long at)
+    public static Frame? Decode(ReadOnlySpan<byte> b, Stick left, Stick right, Options o, long at, int powerInfo = -1)
     {
         if (b.Length < 60 || b.Slice(10,6).IndexOfAnyExcept((byte)0) < 0 ||
             b.Slice(10,6).IndexOfAnyExcept((byte)255) < 0) return null;
         var key = (Key)(ReadUInt32LittleEndian(b[4..]) & 0x03CF7FCF);
         var g = Triple(b[54..]) * 0.07f;
         return new(key, left.Position(b[10..],o.LeftDead/100f), right.Position(b[13..],o.RightDead/100f),
-            Triple(b[48..])/4096, g, ReadUInt16LittleEndian(b[31..]), at, b.Length > 33 ? b[33] : (byte)0);
+            Triple(b[48..])/4096, g, ReadUInt16LittleEndian(b[31..]), at, b.Length > 33 ? b[33] : (byte)0, powerInfo);
     }
     public static byte[] Vibration(int seq, byte heavy, byte light, int gain)
     {

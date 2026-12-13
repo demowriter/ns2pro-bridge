@@ -509,17 +509,22 @@ public partial class MainWindow : Window
         Frequency.Text=on && engine.Hz>0?$"{engine.Hz} Hz":"—";
         Frequency.Foreground=lowBle?(lightTheme?BrushOf(217,119,6):BrushOf(251,191,36)):(Brush)Resources["TextMain"];
 
-        if(on && f.Millivolts is >=2500 and <=4700)
+        if(on && (f.Millivolts is >=2500 and <=4700 || f.PowerInfo>=0))
         {
-            smoothedMv=(preview!=null||smoothedMv<=0||Math.Abs(f.Millivolts-smoothedMv)>300)?f.Millivolts:smoothedMv+(f.Millivolts-smoothedMv)*0.18;
+            if(f.Millivolts is >=2500 and <=4700)
+                smoothedMv=(preview!=null||smoothedMv<=0||Math.Abs(f.Millivolts-smoothedMv)>300)?f.Millivolts:smoothedMv+(f.Millivolts-smoothedMv)*0.18;
             int mv=(int)Math.Round(smoothedMv);
-            var (pct,charge)=Protocol.EstimateBattery(mv,f.ChargeState);
+            var (pct,charge)=Protocol.EstimateBattery(mv,f.ChargeState,f.PowerInfo);
             BatteryPct.Text=$"{pct}%";
+            string voltText=mv>0?$"{mv/1000.0:F2} V":"—";
             Voltage.Text=charge switch{
-                ChargeMode.Full=>$"已充满 · {mv/1000.0:F2} V",
-                ChargeMode.Charging=>$"充电中 · {mv/1000.0:F2} V",
-                _=>$"电池 · {mv/1000.0:F2} V"
+                ChargeMode.Full=>$"已充满 · {voltText}",
+                ChargeMode.Charging=>$"充电中 · {voltText}",
+                _=>$"电池 · {voltText}"
             };
+            BatteryPanel.ToolTip=f.PowerInfo>=0
+                ?$"任天堂官方电量 {(f.PowerInfo>>2)&0xF}/9 格 · 电压 {voltText}"
+                :$"手柄电池电压 {voltText}（按实机曲线估算）";
             BatteryBar.Width=Math.Max(2,13.4*pct/100.0);
             BatteryBar.Background=charge==ChargeMode.Charging
                 ?(lightTheme?BrushOf(2,132,199):BrushOf(86,216,255))
@@ -532,6 +537,7 @@ public partial class MainWindow : Window
             smoothedMv=0;
             BatteryPct.Text="—";
             Voltage.Text="电池电量";
+            BatteryPanel.ToolTip="手柄电池电压与估算电量";
             BatteryBar.Width=0;
         }
 

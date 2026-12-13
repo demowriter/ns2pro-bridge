@@ -47,7 +47,7 @@ static partial class UsbCheck
         string id=@"USB\VID_"+mode.UsbId().Replace(":","&PID_")+@"\"+mode.Serial();
         return CM_Locate_DevNodeW(out _,id,0)==0;
     }
-    internal static (Stick left,Stick right) InitWired(SafeFileHandle fd)
+    internal static (Stick left,Stick right,int powerInfo) InitWired(SafeFileHandle fd,FileStream hid)
     {
         if(!WinUsb_Initialize(fd,out var usb))throw new IOException("手柄已被占用，请先退出游戏或 Steam");
         try
@@ -77,8 +77,22 @@ static partial class UsbCheck
             Send(Protocol.Request(9,7,1,0,0,0,0,0,0,0));
             Send(Protocol.Request(0x0c,2,0x27,0,0,0));
             Send(Protocol.Request(0x0c,4,0x27,0,0,0));
+            int powerInfo=-1;
+            try
+            {
+                // Peek one native Report 0x09 frame (~4 ms) to read Nintendo's official PowerInfo byte before switching to Report 0x05.
+                Send(Protocol.Request(3,0x0a,9,0,0,0));
+                using var peekCts=new CancellationTokenSource(120);
+                var peekBuf=new byte[64];
+                for(int k=0;k<6;k++)
+                {
+                    int n=hid.ReadAsync(peekBuf,0,peekBuf.Length,peekCts.Token).GetAwaiter().GetResult();
+                    if(n>=3 && peekBuf[0]==9){powerInfo=peekBuf[2];break;}
+                }
+            }
+            catch{}
             Send(Protocol.Request(3,0x0a,5,0,0,0));
-            return (Read(0x130a8),Read(0x130e8));
+            return (Read(0x130a8),Read(0x130e8),powerInfo);
         }
         finally {WinUsb_Free(usb);}
     }
@@ -117,8 +131,9 @@ sealed class WiredLink(Action<Frame> receive,Func<Options> config):IInput
             hid=new FileStream(input,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite,1,true);
         }
         catch(IOException ex){Local.Log(ex.Message);throw new IOException("USB 被占用，请先退出游戏或 Steam");}
-        var (left,right)=UsbCheck.InitWired(bulk);
-        Local.Log($"USB 控制接口已独占，HID 共享读取，摇杆中点 {left.Center} / {right.Center}");
+        var (left,right,powerInfo)=UsbCheck.InitWired(bulk,hid);
+        string pwrLog=powerInfo>=0?$"，官方电源 0x{powerInfo:X2} ({(powerInfo>>2)&0xF}/9)":"";
+        Local.Log($"USB 控制接口已独占，HID 共享读取，摇杆中点 {left.Center} / {right.Center}{pwrLog}");
         reader=Task.Run(async ()=>{
             var buffer=new byte[64];
             try
@@ -128,7 +143,7 @@ sealed class WiredLink(Action<Frame> receive,Func<Options> config):IInput
                     int n=await hid.ReadAsync(buffer.AsMemory(),done.Token);
                     if(n==0)throw new IOException("USB 线已拔出");
                     if(n<61||buffer[0]!=5)continue;
-                    var f=Protocol.Decode(buffer.AsSpan(1,n-1),left,right,config(),Stopwatch.GetTimestamp());
+                    var f=Protocol.Decode(buffer.AsSpan(1,n-1),left,right,config(),Stopwatch.GetTimestamp(),powerInfo);
                     if(f==null)continue;
                     receive(f);
                     first.TrySetResult();

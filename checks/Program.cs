@@ -42,12 +42,12 @@ Verify(!Protocol.Matches(Protocol.Calibration(0x130e8),Bytes("0201000400F8000009
 Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"Left":3,"Gain":71}""") is {Left:Map.A,Gain:71,Mode:PadMode.Native},"old config");
 Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"Dead":12}""")?.Normalize() is {LeftDead:12,RightDead:12},"legacy deadzone migration");
 Verify(System.Text.Json.JsonSerializer.Deserialize<Options>("""{"DeadLeft":2,"DeadRight":18}""")?.Normalize() is {LeftDead:2,RightDead:18},"split deadzone config");
-Verify(Protocol.EstimateBattery(3350,0)==(0,ChargeMode.Discharging),"battery empty");
-Verify(Protocol.EstimateBattery(3870,0)==(50,ChargeMode.Discharging),"battery nominal 3.87V");
-Verify(Protocol.EstimateBattery(4150,0)==(80,ChargeMode.Discharging),"battery 4.15V not 100%");
-Verify(Protocol.EstimateBattery(4380,0)==(100,ChargeMode.Discharging),"battery full resting");
-Verify(Protocol.EstimateBattery(4380,0x34) is {Mode:ChargeMode.Charging,Percent:<=99},"battery charging capped below 100%");
-Verify(Protocol.EstimateBattery(4350,0x20)==(100,ChargeMode.Full),"battery charge-complete flag");
+Verify(Protocol.EstimateBattery(3200,0)==(0,ChargeMode.Discharging),"battery empty");
+Verify(Protocol.EstimateBattery(3707,0)==(89,ChargeMode.Discharging),"battery calibrated 3707mV");
+Verify(Protocol.EstimateBattery(3800,0)==(100,ChargeMode.Discharging),"battery full resting 3800mV");
+Verify(Protocol.EstimateBattery(3707,0x34,0x23)==(89,ChargeMode.Charging),"battery official PowerInfo 0x23 (8/9 charging)");
+Verify(Protocol.EstimateBattery(3800,0x00,0x25)==(100,ChargeMode.Full),"battery official PowerInfo 0x25 (9/9 full)");
+Verify(Protocol.EstimateBattery(3750,0x20,0x23)==(100,ChargeMode.Full),"battery charge-complete flag 0x20");
 {
     var splitRaw=(byte[])raw.Clone();
     // Deflect both sticks by +200 raw counts (~13%) on X
